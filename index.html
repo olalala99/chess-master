@@ -265,6 +265,7 @@
       <button class="nav-btn" type="button" data-nav="play"><span class="nav-ico">🤖</span> Bot Ke Saath Khelo</button>
       <button class="nav-btn" type="button" data-nav="review"><span class="nav-ico">🔍</span> Review &amp; Guide</button>
       <button class="nav-btn" type="button" data-nav="puzzles"><span class="nav-ico">🧩</span> Puzzles (50,000)</button>
+      <button class="nav-btn" type="button" data-nav="galtiyan"><span class="nav-ico">🎯</span> Meri Galtiyan</button>
       <button class="nav-btn" type="button" data-nav="lessons"><span class="nav-ico">🎯</span> Lessons — Tactics</button>
       <button class="nav-btn" type="button" data-nav="mating"><span class="nav-ico">♚</span> Mating Patterns</button>
       <button class="nav-btn" type="button" data-nav="openings"><span class="nav-ico">📖</span> Openings Library</button>
@@ -277,6 +278,7 @@
       <section class="screen" id="screen-play"></section>
       <section class="screen" id="screen-review"></section>
       <section class="screen" id="screen-puzzles"></section>
+      <section class="screen" id="screen-galtiyan"></section>
       <section class="screen" id="screen-lessons"></section>
       <section class="screen" id="screen-mating"></section>
       <section class="screen" id="screen-openings"></section>
@@ -40238,6 +40240,298 @@ const PuzzlesScreen = {
   }
 };
 
+/* ==================== MERI GALTIYAN — Personal puzzles (apni asal games se) ==================== */
+/* Puzzles Lapis bahar se JSON file me bhejta hai; user yahan Import karke
+   apni hi galtiyon ko puzzle ki tarah solve karta hai. Data raw localStorage
+   key "cm_personal_puzzles_v1" me rehta hai: { puzzles: [...], progress: {id:{streak, retired}} }.
+   Board/move ke liye wahi createBoard + Chess + tryMove + uciOf + sansToUci
+   istemal hote hain jo baaki screens use karte hain. mountPuzzleRunner yahan
+   seedha nahi chal sakta: wo Lichess convention maanta hai (movesUci[0] =
+   opponent ki setup move, user = FEN ke side-to-move ka ulta), jabki personal
+   puzzle me user khud FEN se move karta hai — isliye runner ka pattern yahan
+   unhi primitives par dobara rakha gaya hai. */
+const GALTIYAN_CAT = {
+  missed_mate: "Missed Mate",
+  blunder: "Blunder",
+  better_move: "Behtar Move Tha"
+};
+const GaltiyanScreen = {
+  LS_KEY: "cm_personal_puzzles_v1",
+  filter: "all",
+  importMsg: null,
+  _timers: [],
+
+  loadData() {
+    try {
+      const raw = localStorage.getItem(this.LS_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && Array.isArray(d.puzzles)) { d.progress = d.progress || {}; return d; }
+      }
+    } catch (e) {}
+    return { puzzles: [], progress: {} };
+  },
+  saveData(d) {
+    try { localStorage.setItem(this.LS_KEY, JSON.stringify(d)); } catch (e) {}
+  },
+  catLabel(c) { return GALTIYAN_CAT[c] || "Galti"; },
+  stateOf(data, p) {
+    const pr = data.progress[p.id];
+    if (pr && pr.retired) return { key: "pakka", label: "✓ Pakka Seekh Liya" };
+    if (pr && pr.streak) return { key: "seekh", label: "Streak " + pr.streak + "/2" };
+    if (pr) return { key: "seekh", label: "Phir Try Karo" };
+    return { key: "naya", label: "Naya" };
+  },
+  counts(data) {
+    const c = { total: data.puzzles.length, missed_mate: 0, blunder: 0, better_move: 0, naye: 0, seekh: 0, pakka: 0 };
+    for (const p of data.puzzles) {
+      if (c[p.category] !== undefined) c[p.category]++;
+      const st = this.stateOf(data, p).key;
+      if (st === "pakka") c.pakka++; else if (st === "seekh") c.seekh++; else c.naye++;
+    }
+    return c;
+  },
+  filtered(data) {
+    return data.puzzles.filter(p => this.filter === "all" || p.category === this.filter);
+  },
+
+  show() {
+    this._timers.forEach(clearTimeout); this._timers = [];
+    const root = $("#screen-galtiyan");
+    const data = this.loadData();
+    const c = this.counts(data);
+    let html = "<h2>🎯 Meri Galtiyan</h2>" +
+      '<p class="dim">Ye puzzles tumhari <b>apni asal games</b> se bane hain — jahan tumse mate chhoota, blunder hua, ya koi behtar move tha jo dikha nahi. Wahi position phir se solve karo, taaki agli baar wahi pattern turant pehchan lo. Ek puzzle bina galti ke <b>2 baar</b> sahi kiya to wo <b>Pakka Seekh Liya</b> ho jayega.</p>';
+    if (this.importMsg) {
+      html += '<div class="banner ' + this.importMsg.cls + '">' + esc(this.importMsg.text) + "</div>";
+      this.importMsg = null;
+    }
+    html += '<div class="card"><h3 style="margin-top:0">Puzzles Import Karo</h3>' +
+      '<p class="dim small">Lapis tumhari games analyze karke ek JSON file bhejega. Wo file yahan import karo — puzzles hamesha ke liye isi phone me save ho jayenge. Nayi file import karne par sirf naye puzzles judenge, purane nahi udenge.</p>' +
+      '<label class="btn primary" style="margin:0">⬆ Puzzle File Import Karo<input type="file" accept=".json,application/json" data-role="import-file" hidden></label></div>';
+    if (!c.total) {
+      html += '<div class="banner info"><b>Abhi koi personal puzzle nahi hai.</b><br><span class="dim">Lapis tumhari Chess.com games analyze karke tumhari galtiyon ki ek JSON file banayega aur bhejega. Jab file mile, upar wale <b>Import</b> button par tap karke wo file chuno — tumhare saare puzzles yahan aa jayenge. Phir apni hi galtiyon ko puzzle ki tarah solve karke pattern pakadna shuru kar sakte ho.</span></div>';
+      root.innerHTML = html;
+      this.wireImport(root);
+      return;
+    }
+    html += '<div class="chip-row"><span class="tag gold">Kul ' + c.total + ' puzzles</span>' +
+      '<span class="tag">♚ Missed Mate: ' + c.missed_mate + "</span>" +
+      '<span class="tag">✖ Blunder: ' + c.blunder + "</span>" +
+      '<span class="tag">➜ Behtar Move Tha: ' + c.better_move + "</span></div>" +
+      '<div class="chip-row"><span class="tag">Naye: ' + c.naye + "</span>" +
+      '<span class="tag">Seekh Rahe: ' + c.seekh + "</span>" +
+      '<span class="tag">✓ Pakka Seekh Liya: ' + c.pakka + "</span></div>";
+    const filters = [["all", "Saari Galtiyan"], ["missed_mate", "Missed Mate"], ["blunder", "Blunder"], ["better_move", "Behtar Move Tha"]];
+    html += '<div class="btn-row">' + filters.map(f =>
+      '<button type="button" class="btn' + (this.filter === f[0] ? " primary" : "") + '" data-filter="' + f[0] + '">' + f[1] + "</button>").join("") + "</div>";
+    const list = this.filtered(data);
+    const pending = list.filter(p => !this.stateOf(data, p).key || this.stateOf(data, p).key !== "pakka");
+    if (pending.length) html += '<div class="btn-row"><button type="button" class="btn primary" data-act="practice">▶ Practice — Agla Bacha Hua Puzzle</button></div>';
+    html += '<div data-role="list"></div>';
+    root.innerHTML = html;
+    this.wireImport(root);
+    $$("[data-filter]", root).forEach(b => b.addEventListener("click", () => { this.filter = b.dataset.filter; this.show(); }));
+    const pr = root.querySelector('[data-act="practice"]');
+    if (pr) pr.addEventListener("click", () => { const nx = this.nextPending(this.loadData(), null); if (nx) this.openPuzzle(nx); });
+    const wrap = $('[data-role="list"]', root);
+    if (!list.length) {
+      wrap.innerHTML = '<div class="banner info">Is category me abhi koi puzzle nahi hai.</div>';
+      return;
+    }
+    list.forEach(p => {
+      const st = this.stateOf(data, p);
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "list-item";
+      b.innerHTML = '<span class="li-title">vs ' + esc(p.opponent) + '</span> <span class="tag gold">' + esc(this.catLabel(p.category)) + '</span> <span class="tag">' + st.label + "</span><br>" +
+        '<span class="dim small">Move ' + esc(p.moveNo) + " • " + esc(p.date) + " • Result " + esc(p.result) + " • " +
+        (p.mateIn ? "Mate in " + p.mateIn + " tha" : (p.lossCp ? "Nuksan ~" + (p.lossCp / 100).toFixed(1) + " pawns" : "")) + "</span>";
+      b.addEventListener("click", () => this.openPuzzle(p));
+      wrap.appendChild(b);
+    });
+  },
+
+  wireImport(root) {
+    const inp = $('[data-role="import-file"]', root);
+    if (!inp) return;
+    inp.addEventListener("change", e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const parsed = JSON.parse(String(rd.result || ""));
+          const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.puzzles) ? parsed.puzzles : null);
+          if (!arr) { this.importMsg = { cls: "bad", text: "File samajh nahi aayi — ye puzzles wali JSON file nahi lagti. Wahi file chuno jo Lapis ne bheji thi." }; this.show(); return; }
+          const data = this.loadData();
+          const seen = new Set(data.puzzles.map(p => p.id));
+          let added = 0;
+          for (const p of arr) {
+            if (!p || !p.id || !p.fen || !p.bestMove || seen.has(p.id)) continue;
+            seen.add(p.id); data.puzzles.push(p); added++;
+          }
+          this.saveData(data);
+          this.importMsg = added
+            ? { cls: "good", text: added + " naye puzzles jud gaye — kul " + data.puzzles.length + " puzzles. Neeche se koi bhi chuno aur solve karo!" }
+            : { cls: "warn", text: "Is file ke saare puzzles pehle se maujood hain — kuch naya nahi juda. Kul " + data.puzzles.length + " puzzles hain." };
+        } catch (err) {
+          this.importMsg = { cls: "bad", text: "File padhi nahi gayi — JSON kharab hai. Wahi file chuno jo Lapis ne bheji thi." };
+        }
+        this.show();
+      };
+      rd.onerror = () => { this.importMsg = { cls: "bad", text: "File padhi nahi gayi — phir try karo." }; this.show(); };
+      rd.readAsText(f);
+    });
+  },
+
+  nextPending(data, afterId) {
+    const list = this.filtered(data);
+    if (!list.length) return null;
+    let start = 0;
+    if (afterId) { const i = list.findIndex(p => p.id === afterId); if (i >= 0) start = i + 1; }
+    for (let k = 0; k < list.length; k++) {
+      const p = list[(start + k) % list.length];
+      if (p.id !== afterId && this.stateOf(data, p).key !== "pakka") return p;
+    }
+    return null;
+  },
+
+  lineUcis(pz) {
+    const raw = String(pz.bestLine || pz.bestMove || "");
+    const sans = raw.split(/\s+/).map(t => t.replace(/^\d+\.+/, "")).filter(Boolean);
+    let ucis = sans.length ? sansToUci(sans, pz.fen) : [];
+    if (!ucis.length && pz.bestMove) ucis = sansToUci([pz.bestMove], pz.fen);
+    return ucis;
+  },
+
+  openPuzzle(pz) {
+    this._timers.forEach(clearTimeout); this._timers = [];
+    const root = $("#screen-galtiyan");
+    const data0 = this.loadData();
+    const st0 = this.stateOf(data0, pz);
+    const userColor = pz.userColor === "black" ? "b" : "w";
+    root.innerHTML =
+      '<button type="button" class="btn back-btn" data-act="back">← Saari Galtiyan</button>' +
+      "<h2>🎯 vs " + esc(pz.opponent) + "</h2>" +
+      '<div class="chip-row"><span class="tag gold">' + esc(this.catLabel(pz.category)) + "</span>" +
+      '<span class="tag">Move ' + esc(pz.moveNo) + "</span>" +
+      '<span class="tag">' + (userColor === "w" ? "Tum White the" : "Tum Black the") + "</span>" +
+      '<span class="tag">' + st0.label + "</span></div>" +
+      '<p class="dim">Ye position tumhari asal game se hai (Result: ' + esc(pz.result) + '). Is baar <b>sabse sahi move</b> dhoondho — wahi jo us pal best thi.</p>' +
+      '<div data-role="runner"></div><div data-role="compare"></div>';
+    root.querySelector('[data-act="back"]').addEventListener("click", () => { this._timers.forEach(clearTimeout); this._timers = []; this.show(); });
+
+    const mount = $('[data-role="runner"]', root);
+    const compareEl = $('[data-role="compare"]', root);
+    const ucis = this.lineUcis(pz);
+    if (!ucis.length) {
+      mount.innerHTML = '<div class="banner bad">Is puzzle ki sahi line nahi khul payi — koi aur puzzle try karo.</div>';
+      return;
+    }
+    mount.innerHTML =
+      '<div class="layout"><div class="board-col"><div data-role="board"></div></div>' +
+      '<div class="side-col">' +
+      '<div class="feedback" data-role="fb">Tumhari baari — sahi move dhoondho!</div>' +
+      '<div class="btn-row">' +
+      '<button type="button" class="btn" data-act="jawab" hidden>👀 Jawab Dekho</button>' +
+      '<button type="button" class="btn" data-act="reset">↺ Dobara</button>' +
+      '<button type="button" class="btn primary" data-act="next">Agla Puzzle →</button>' +
+      "</div>" +
+      '<p class="dim small">Board par apni move khelo. Galat move lagegi nahi — phir se try kar sakte ho. Do baar galat hua to Jawab Dekho button aa jayega.</p>' +
+      "</div></div>";
+
+    const self = this;
+    const chess = new Chess(pz.fen);
+    let ply = 0, wrong = 0, solved = false, revealed = false, showing = false;
+    const fb = $('[data-role="fb"]', mount);
+    const jawabBtn = mount.querySelector('[data-act="jawab"]');
+    const board = createBoard($('[data-role="board"]', mount), {
+      fen: pz.fen, orientation: userColor, movable: userColor,
+      onMove(from, to, promotion) { userPlay(from, to, promotion); }
+    });
+    function later(fn, ms) { const t = setTimeout(fn, ms); self._timers.push(t); }
+    function setFb(text, cls) { fb.textContent = text; fb.className = "feedback " + (cls || ""); }
+    function applyUci(u) {
+      const m = tryMove(chess, { from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.slice(4) || undefined });
+      if (m) board.setPosition(chess.fen(), { from: m.from, to: m.to });
+      return m;
+    }
+    function finish() {
+      solved = true;
+      board.setMovable(null);
+      const clean = wrong === 0 && !revealed;
+      const data = self.loadData();
+      const pr = data.progress[pz.id] || { streak: 0, retired: false };
+      const wasRetired = !!pr.retired;
+      let progMsg;
+      if (wasRetired) {
+        progMsg = "Ye puzzle pehle se <b>Pakka</b> tha — practice ke liye phir khel liya. 👍";
+      } else if (clean) {
+        pr.streak = (pr.streak || 0) + 1;
+        if (pr.streak >= 2) { pr.retired = true; progMsg = "🎉 <b>Pakka Seekh Liya!</b> Do baar bina galti ke sahi — ye puzzle ab queue se hat gaya."; }
+        else progMsg = "Streak <b>" + pr.streak + "/2</b> — ek baar aur bina galti ke sahi kiya to ye Pakka ho jayega.";
+        data.progress[pz.id] = pr; self.saveData(data);
+      } else {
+        pr.streak = 0; data.progress[pz.id] = pr; self.saveData(data);
+        progMsg = "Streak reset ho gaya — ye puzzle phir aayega, jab tak 2 baar bina galti ke sahi na ho.";
+      }
+      if (clean) setFb("🎉 Sahi! Bina kisi galti ke — bilkul wahi move jo best thi.", "good");
+      else if (revealed) setFb("Ye tha sahi jawab — line yaad rakho, agli baar khud pehchanna hai.", "");
+      else setFb("✓ Sahi line mil gayi — lekin pehle galat try hue the, isliye streak nahi badha.", "good");
+      const fact = pz.mateIn ? "Yahan <b>mate in " + pz.mateIn + "</b> tha!" : (pz.lossCp ? "Nuksan: ~<b>" + (pz.lossCp / 100).toFixed(1) + " pawns</b> ka tha." : "");
+      compareEl.innerHTML = '<div class="banner ' + (clean ? "good" : "warn") + '"><b>Tumne asal game me chalaya tha: ' + esc(pz.hisMove) + "</b><br>" +
+        "Category: <b>" + esc(self.catLabel(pz.category)) + "</b>" + (fact ? " • " + fact : "") + "<br>" +
+        'Sahi line: <b>' + esc(pz.bestLine) + "</b><br>" + progMsg + "</div>";
+    }
+    function userPlay(from, to, promotion) {
+      if (solved || showing || ply >= ucis.length) return;
+      const expected = ucis[ply];
+      const got = from + to + (promotion || "");
+      const expNorm = expected.length === 5 && !promotion ? expected : expected;
+      if (got === expected || (expected.length === 4 && got === expected) || got === expNorm) {
+        board.flash(to, "right");
+        applyUci(expected); ply++;
+        if (ply >= ucis.length) { finish(); return; }
+        setFb("✓ Sahi move! Opponent jawab de raha hai…", "good");
+        board.setMovable(null);
+        later(() => {
+          if (solved) return;
+          applyUci(ucis[ply]); ply++;
+          if (ply >= ucis.length) { finish(); return; }
+          board.setMovable(userColor);
+          setFb("✓ Sahi ja rahe ho — agli move dhoondho", "good");
+        }, 500);
+      } else {
+        wrong++;
+        board.flash(to, "wrong");
+        board.setPosition(chess.fen(), null);
+        if (wrong >= 2) { jawabBtn.hidden = false; setFb("Galat — ek baar phir socho. (Galat try: " + wrong + ") Jawab Dekho button aa gaya hai — chaahe to dekh lo, warna try karte raho.", "bad"); }
+        else setFb("Galat — ek baar phir socho. (Galat try: " + wrong + ")", "bad");
+      }
+    }
+    jawabBtn.addEventListener("click", () => {
+      if (solved || showing) return;
+      revealed = true; showing = true;
+      board.setMovable(null);
+      jawabBtn.hidden = true;
+      setFb("Jawab chal raha hai…", "");
+      const stepOnce = () => {
+        if (ply >= ucis.length) { showing = false; finish(); return; }
+        applyUci(ucis[ply]); ply++;
+        later(stepOnce, 700);
+      };
+      stepOnce();
+    });
+    mount.querySelector('[data-act="reset"]').addEventListener("click", () => self.openPuzzle(pz));
+    mount.querySelector('[data-act="next"]').addEventListener("click", () => {
+      self._timers.forEach(clearTimeout); self._timers = [];
+      const nx = self.nextPending(self.loadData(), pz.id);
+      if (nx) self.openPuzzle(nx);
+      else { self.importMsg = { cls: "good", text: "Is category ke saare puzzles Pakka Seekh Liye! 🎉 Nayi file import hogi to aur puzzles aa jayenge." }; self.show(); }
+    });
+  }
+};
+
 /* ==================== LESSONS — Tactics ==================== */
 const LessonsScreen = {
   showList() {
@@ -40677,6 +40971,7 @@ function renderSetup() {
 /* ==================== NAVIGATION ==================== */
 const SCREEN_TITLES = {
   play: "Bot Ke Saath Khelo", review: "Review & Guide", puzzles: "Puzzles",
+  galtiyan: "Meri Galtiyan",
   lessons: "Lessons — Tactics", mating: "Mating Patterns", openings: "Openings Library",
   gm: "GM Library", setup: "Phone Setup"
 };
@@ -40692,6 +40987,7 @@ function go(name) {
   if (name === "play" && !Play.built) Play.build();
   if (name === "review") Review.showList();
   if (name === "puzzles") PuzzlesScreen.showLevels();
+  if (name === "galtiyan") GaltiyanScreen.show();
   if (name === "lessons") LessonsScreen.showList();
   if (name === "mating") MatingScreen.showList();
   if (name === "openings") OpeningsScreen.showList();
