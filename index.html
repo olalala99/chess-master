@@ -266,6 +266,7 @@
       <button class="nav-btn" type="button" data-nav="review"><span class="nav-ico">🔍</span> Review &amp; Guide</button>
       <button class="nav-btn" type="button" data-nav="puzzles"><span class="nav-ico">🧩</span> Puzzles (50,000)</button>
       <button class="nav-btn" type="button" data-nav="galtiyan"><span class="nav-ico">🎯</span> Meri Galtiyan</button>
+      <button class="nav-btn" type="button" data-nav="path"><span class="nav-ico">📚</span> Roz Ka Path</button>
       <button class="nav-btn" type="button" data-nav="lessons"><span class="nav-ico">🎯</span> Lessons — Tactics</button>
       <button class="nav-btn" type="button" data-nav="mating"><span class="nav-ico">♚</span> Mating Patterns</button>
       <button class="nav-btn" type="button" data-nav="openings"><span class="nav-ico">📖</span> Openings Library</button>
@@ -279,6 +280,7 @@
       <section class="screen" id="screen-review"></section>
       <section class="screen" id="screen-puzzles"></section>
       <section class="screen" id="screen-galtiyan"></section>
+      <section class="screen" id="screen-path"></section>
       <section class="screen" id="screen-lessons"></section>
       <section class="screen" id="screen-mating"></section>
       <section class="screen" id="screen-openings"></section>
@@ -40537,6 +40539,212 @@ const GaltiyanScreen = {
   }
 };
 
+const BUILTIN_LESSONS = /*BUILTIN_LESSONS_START*/[{"concept":"Course ki pehli aur sabse zaroori seekh. Tumhari haar ki teen sabse badi wajahen tumhare apne games ke data se saaf dikhti hain:\n\n1) Apna piece LATKA chhod dena — bina bachaaye aisi jagah rakhna jahan opponent use muft me kha jaye.\n2) Board par MUFT pada piece na uthana — jeet wahan khadi hoti hai, nazar kahin aur hoti hai.\n3) Piece ko aisi jagah GHUSA dena jahan se wo wapas hi na aaye — andar gaya, phas gaya, marr gaya.\n\nIsiliye aaj se har move se pehle teen sawaal, har baar, bina chhode:\n— Mera kuch latak to nahi raha?\n— Board par kuch MUFT mil raha hai kya?\n— Jo piece ghusa raha hu, wo wapas aayega kya?\n\nNeeche ke teeno example kisi kitab se nahi — tumhare APNE games se hain. Teeno me tum wahi galti kar chuke ho jo aaj seekh rahe ho. Is baar board par sahi chaal dhoondho.","date":"2026-12-03","day":1,"drill":"Aaj app ke 'Meri Galtiyan' mode me 5 puzzles karo — har jawab chalane se pehle teenon sawaal zor se bolo: latka? muft? wapas aayega?","examples":[{"explain":"Asli game me tumne 10.Qh5 chal diya — aur knight ne f6 se h5 par queen ko MUFT me kha liya (10...Nxh5). Queen gayi, phir bishop bhi gaya. Sahi chaal thi 10.Ng6! — knight hamla bhi karta hai aur phasata bhi nahi. Sabak: hamle wali chaal sabse pehle nahi ginni jaati — pehle ye ginna hai ki piece wahan BACHEGA kya.","fen":"r2qk2r/pp2bpp1/n1p1bn1p/3pN3/3P4/2N5/PPP1QPPP/R1B1KB1R w KQkq - 4 10","prompt":"Tumhari game (Luedibo4630 ke khilaf). Mann kar raha hai queen ko h5 ghusane ka — hamla dikh raha hai. Ruko. Pehle ginno: wahan queen surakshit hai kya? Sahi chaal khelo.","solutionSans":["Ng6"]},{"explain":"Board par White ka rook d4 par MUFT khada tha — 34...Qxd4! se wo seedha mil jata. Asli game me tum check ke josh me 34...Qe1+ chal gaye aur muft ka rook chhod diya (jeet phir bhi mili, kyunki opponent aur kamzor tha). Sabak: check sabse zor se bolti hai, isiliye sabse pehle wahi dikhti hai — par muft ka piece check se bada hota hai. Pehle muft, phir check.","fen":"1kb5/p6Q/2p2p2/K7/3R4/7P/PP3q2/8 b - - 0 34","prompt":"Tumhari Caro-Kann wali jeet. Black ki baari hai. Check dene ka mann hai (Qe1+) — par pehle poora board dekho: kuch MUFT pada hai kya? Wo chaal khelo.","solutionSans":["Qxd4"]},{"explain":"Asli game me tumne 13.Nxf7 chal diya — knight andar gaya, phas gaya, marr gaya (engine: −7 ki galti). Sahi chaal thi 13.axb4 — shaanti se bishop khao, position barabar se behtar rakho. Aur maza ye: agli hi game me tumne Nxf7 sahi hisaab ke saath chalaya aur wo engine ki BEST move thi! Fark move me nahi hota — ginne me hota hai. Ghusane se pehle hamesha ginno: wapas aayega kya?","fen":"2kr3r/p4ppp/2p5/1p1qn1N1/1b4b1/PP3P2/2PN2PP/R1BQK2R w KQ - 1 13","prompt":"Tumhari Lichess wali jeet. Knight g5 par hai, f7 par pawn dikh raha hai — khane ka mann hai. Pehle ginno: knight andar jaakar WAPAS aayega kya? Sahi chaal khelo.","solutionSans":["axb4"]}],"keyRule":"Haath chalane se pehle 3 sawaal — latka? muft? wapas aayega?","level":"Neenv • Saptah 1","target":"Aaj sirf 15+10 rapid, 3–4 games. Har move se pehle 3 sawaal. Din ka ekmatra target: ek bhi piece muft me nahi dena.","title":"Pehle Ginno — Latka, Muft Aur Phasne Wala"}]/*BUILTIN_LESSONS_END*/;
+
+/* ==================== ROZ KA PATH — Daily Lessons ==================== */
+const PathScreen = {
+  LS_KEY: "cm_daily_lessons_v1",
+  _timers: [],
+
+  loadProgress() {
+    let d = { completed: {} };
+    try {
+      const raw = localStorage.getItem(this.LS_KEY);
+      if (raw) { const p = JSON.parse(raw); if (p && p.completed && typeof p.completed === "object") d = { completed: p.completed }; }
+    } catch (e) {}
+    return d;
+  },
+  saveProgress(d) {
+    try { localStorage.setItem(this.LS_KEY, JSON.stringify(d)); } catch (e) {}
+  },
+  lessons() {
+    const arr = (typeof BUILTIN_LESSONS !== "undefined" && Array.isArray(BUILTIN_LESSONS)) ? BUILTIN_LESSONS.slice() : [];
+    return arr.filter(l => l && l.day != null).sort((a, b) => (Number(a.day) || 0) - (Number(b.day) || 0));
+  },
+  isDone(day) { return !!this.loadProgress().completed[String(day)]; },
+
+  show() {
+    this._timers.forEach(clearTimeout); this._timers = [];
+    const root = $("#screen-path");
+    const list = this.lessons();
+    const prog = this.loadProgress();
+    let html = "<h2>📚 Roz Ka Path</h2>" +
+      '<p class="dim">Har din ek naya lesson — chess ke base se lekar top level tak, step by step. Pehle concept samjho, phir board par examples khud solve karo, aur aakhir me drill karke din ka target poora karo.</p>';
+    if (!list.length) {
+      html += '<div class="banner info"><b>Pehla lesson jald aa raha hai.</b><br><span class="dim">Har raat naya lesson yahan judta jayega — app refresh karke dekh lena.</span></div>';
+      root.innerHTML = html;
+      return;
+    }
+    const doneCount = list.filter(l => prog.completed[String(l.day)]).length;
+    html += '<div class="chip-row"><span class="tag gold">Kul ' + list.length + ' lessons</span>' +
+      '<span class="tag">✓ Ho Gaya: ' + doneCount + "</span>" +
+      '<span class="tag">Baaki: ' + (list.length - doneCount) + "</span></div>" +
+      '<div data-role="list"></div>';
+    root.innerHTML = html;
+    const wrap = $('[data-role="list"]', root);
+    list.forEach(l => {
+      const done = !!prog.completed[String(l.day)];
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "list-item";
+      b.innerHTML = '<span class="li-title">Day ' + esc(l.day) + " — " + esc(l.title) + "</span> " +
+        (l.level ? '<span class="tag">' + esc(l.level) + "</span> " : "") +
+        (done ? '<span class="tag gold">Ho Gaya ✓</span>' : '<span class="tag">Baaki</span>') + "<br>" +
+        (l.date ? '<span class="dim small">' + esc(l.date) + "</span>" : "");
+      b.addEventListener("click", () => this.openLesson(l));
+      wrap.appendChild(b);
+    });
+  },
+
+  openLesson(ls) {
+    this._timers.forEach(clearTimeout); this._timers = [];
+    const root = $("#screen-path");
+    const self = this;
+    const done = this.isDone(ls.day);
+    const examples = Array.isArray(ls.examples) ? ls.examples : [];
+    root.innerHTML =
+      '<button type="button" class="btn back-btn" data-act="back">← Saare Lessons</button>' +
+      "<h2>📚 Day " + esc(ls.day) + " — " + esc(ls.title) + "</h2>" +
+      '<div class="chip-row">' +
+      (ls.level ? '<span class="tag gold">' + esc(ls.level) + "</span>" : "") +
+      (ls.date ? '<span class="tag">' + esc(ls.date) + "</span>" : "") +
+      (done ? '<span class="tag gold">Ho Gaya ✓</span>' : '<span class="tag">Baaki</span>') + "</div>" +
+      '<div data-role="concept"></div>' +
+      (ls.keyRule ? '<div class="banner info">⭐ <b>Golden Rule:</b> ' + esc(ls.keyRule) + "</div>" : "") +
+      '<div data-role="examples"></div>' +
+      '<div data-role="finish"></div>';
+    root.querySelector('[data-act="back"]').addEventListener("click", () => { self._timers.forEach(clearTimeout); self._timers = []; self.show(); });
+    const conceptEl = $('[data-role="concept"]', root);
+    conceptEl.innerHTML = String(ls.concept || "").split(/\n\s*\n/).map(p => "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>").join("");
+    const exWrap = $('[data-role="examples"]', root);
+    const finishEl = $('[data-role="finish"]', root);
+    let exIdx = 0;
+    function showFinish() {
+      let fh = "";
+      if (ls.drill) fh += '<div class="card"><h3 style="margin-top:0">🏋️ Aaj Ki Drill</h3><p>' + esc(ls.drill).replace(/\n/g, "<br>") + "</p></div>";
+      if (ls.target) fh += '<div class="card"><h3 style="margin-top:0">🎯 Aaj Ka Target</h3><p>' + esc(ls.target).replace(/\n/g, "<br>") + "</p></div>";
+      if (self.isDone(ls.day)) {
+        fh += '<div class="banner good">✓ Ye lesson pehle se <b>Ho Gaya</b> hai — chaahe to examples phir se practice kar lo.</div>';
+      } else {
+        fh += '<div class="btn-row"><button type="button" class="btn primary" data-act="complete">Lesson Poora Hua ✓</button></div>';
+      }
+      finishEl.innerHTML = fh;
+      const cb = finishEl.querySelector('[data-act="complete"]');
+      if (cb) cb.addEventListener("click", () => {
+        const d = self.loadProgress();
+        d.completed[String(ls.day)] = true;
+        self.saveProgress(d);
+        finishEl.innerHTML = '<div class="banner good">🎉 <b>Lesson Poora Hua!</b> Day ' + esc(ls.day) + ' complete — kal naya lesson milega. Aise hi roz ek kadam, rating khud badhegi.</div>' +
+          '<div class="btn-row"><button type="button" class="btn primary" data-act="backlist">← Saare Lessons</button></div>';
+        finishEl.querySelector('[data-act="backlist"]').addEventListener("click", () => self.show());
+        window.scrollTo(0, 0);
+      });
+    }
+    function runExample() {
+      if (exIdx >= examples.length) { exWrap.innerHTML = ""; showFinish(); return; }
+      self.mountExample(exWrap, examples[exIdx], exIdx, examples.length, () => { exIdx++; runExample(); });
+    }
+    if (examples.length) runExample(); else showFinish();
+    root.scrollIntoView();
+  },
+
+  mountExample(mount, ex, idx, total, onDone) {
+    const self = this;
+    const sans = (Array.isArray(ex.solutionSans) ? ex.solutionSans : []).map(t => String(t).replace(/^\d+\.+/, "")).filter(Boolean);
+    const ucis = ex.fen && sans.length ? sansToUci(sans, ex.fen) : [];
+    mount.innerHTML =
+      "<h3>🧩 Example " + (idx + 1) + " / " + total + "</h3>" +
+      (ex.prompt ? '<p><b>' + esc(ex.prompt) + "</b></p>" : "") +
+      '<div data-role="runner"></div><div data-role="explain"></div>';
+    const runner = $('[data-role="runner"]', mount);
+    const explainEl = $('[data-role="explain"]', mount);
+    if (!ucis.length) {
+      runner.innerHTML = '<div class="banner bad">Is example ki solution line nahi khul payi — agle example par chalo.</div>' +
+        '<div class="btn-row"><button type="button" class="btn primary" data-act="skip">Agla Example →</button></div>';
+      runner.querySelector('[data-act="skip"]').addEventListener("click", onDone);
+      return;
+    }
+    runner.innerHTML =
+      '<div class="layout"><div class="board-col"><div data-role="board"></div></div>' +
+      '<div class="side-col">' +
+      '<div class="feedback" data-role="fb">Tumhari baari — sahi move dhoondho!</div>' +
+      '<div class="btn-row">' +
+      '<button type="button" class="btn" data-act="jawab" hidden>👀 Jawab Dekho</button>' +
+      '<button type="button" class="btn" data-act="reset">↺ Dobara</button>' +
+      "</div>" +
+      '<p class="dim small">Board par apni move khelo. Galat move lagegi nahi — phir se try kar sakte ho. Do baar galat hua to Jawab Dekho button aa jayega.</p>' +
+      "</div></div>";
+
+    const chess = new Chess(ex.fen);
+    const userColor = chess.turn();
+    let ply = 0, wrong = 0, solved = false, revealed = false, showing = false;
+    const fb = $('[data-role="fb"]', runner);
+    const jawabBtn = runner.querySelector('[data-act="jawab"]');
+    const board = createBoard($('[data-role="board"]', runner), {
+      fen: ex.fen, orientation: userColor, movable: userColor,
+      onMove(from, to, promotion) { userPlay(from, to, promotion); }
+    });
+    function later(fn, ms) { const t = setTimeout(fn, ms); self._timers.push(t); }
+    function setFb(text, cls) { fb.textContent = text; fb.className = "feedback " + (cls || ""); }
+    function applyUci(u) {
+      const m = tryMove(chess, { from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.slice(4) || undefined });
+      if (m) board.setPosition(chess.fen(), { from: m.from, to: m.to });
+      return m;
+    }
+    function finishEx() {
+      solved = true;
+      board.setMovable(null);
+      if (!revealed && wrong === 0) setFb("🎉 Sahi! Bina kisi galti ke — bilkul sahi move.", "good");
+      else if (revealed) setFb("Ye tha sahi jawab — line yaad rakho, agli baar khud pehchanna hai.", "");
+      else setFb("✓ Sahi line mil gayi!", "good");
+      let eh = "";
+      if (ex.explain) eh += '<div class="banner good"><b>Samjho:</b> ' + esc(ex.explain) + "</div>";
+      eh += '<div class="btn-row"><button type="button" class="btn primary" data-act="nextex">' + (idx + 1 >= total ? "Aage — Drill & Target →" : "Agla Example →") + "</button></div>";
+      explainEl.innerHTML = eh;
+      explainEl.querySelector('[data-act="nextex"]').addEventListener("click", onDone);
+    }
+    function userPlay(from, to, promotion) {
+      if (solved || showing || ply >= ucis.length) return;
+      const expected = ucis[ply];
+      const base = from + to;
+      const okMove = base === expected.slice(0, 4) && (expected.length === 4 || !promotion || promotion === expected.slice(4));
+      if (okMove) {
+        board.flash(to, "right");
+        applyUci(expected); ply++;
+        if (ply >= ucis.length) { finishEx(); return; }
+        setFb("✓ Sahi move! Opponent jawab de raha hai…", "good");
+        board.setMovable(null);
+        later(() => {
+          if (solved) return;
+          applyUci(ucis[ply]); ply++;
+          if (ply >= ucis.length) { finishEx(); return; }
+          board.setMovable(userColor);
+          setFb("✓ Sahi ja rahe ho — agli move dhoondho", "good");
+        }, 500);
+      } else {
+        wrong++;
+        board.flash(to, "wrong");
+        board.setPosition(chess.fen(), null);
+        if (wrong >= 2) { jawabBtn.hidden = false; setFb("Galat — ek baar phir socho. (Galat try: " + wrong + ") Jawab Dekho button aa gaya hai — chaahe to dekh lo, warna try karte raho.", "bad"); }
+        else setFb("Galat — ek baar phir socho. (Galat try: " + wrong + ")", "bad");
+      }
+    }
+    jawabBtn.addEventListener("click", () => {
+      if (solved || showing) return;
+      revealed = true; showing = true;
+      board.setMovable(null);
+      jawabBtn.hidden = true;
+      setFb("Jawab chal raha hai…", "");
+      const stepOnce = () => {
+        if (ply >= ucis.length) { showing = false; finishEx(); return; }
+        applyUci(ucis[ply]); ply++;
+        later(stepOnce, 700);
+      };
+      stepOnce();
+    });
+    runner.querySelector('[data-act="reset"]').addEventListener("click", () => self.mountExample(mount, ex, idx, total, onDone));
+  }
+};
+
 /* ==================== LESSONS — Tactics ==================== */
 const LessonsScreen = {
   showList() {
@@ -40977,6 +41185,7 @@ function renderSetup() {
 const SCREEN_TITLES = {
   play: "Bot Ke Saath Khelo", review: "Review & Guide", puzzles: "Puzzles",
   galtiyan: "Meri Galtiyan",
+  path: "Roz Ka Path",
   lessons: "Lessons — Tactics", mating: "Mating Patterns", openings: "Openings Library",
   gm: "GM Library", setup: "Phone Setup"
 };
@@ -40993,6 +41202,7 @@ function go(name) {
   if (name === "review") Review.showList();
   if (name === "puzzles") PuzzlesScreen.showLevels();
   if (name === "galtiyan") GaltiyanScreen.show();
+  if (name === "path") PathScreen.show();
   if (name === "lessons") LessonsScreen.showList();
   if (name === "mating") MatingScreen.showList();
   if (name === "openings") OpeningsScreen.showList();
