@@ -40289,12 +40289,22 @@ const GaltiyanScreen = {
     if (pr) return { key: "seekh", label: "Phir Try Karo" };
     return { key: "naya", label: "Naya" };
   },
+  attemptsOf(data, p) {
+    const pr = data.progress[p.id];
+    if (!pr) return 0;
+    if (typeof pr.attempts === "number" && pr.attempts > 0) return pr.attempts;
+    // Purana progress (attempts field se pehle ka): kam-se-kam jitna pakka hai
+    if (pr.retired) return 2;
+    return 1;
+  },
   counts(data) {
-    const c = { total: data.puzzles.length, missed_mate: 0, blunder: 0, better_move: 0, naye: 0, seekh: 0, pakka: 0 };
+    const c = { total: data.puzzles.length, missed_mate: 0, blunder: 0, better_move: 0, naye: 0, seekh: 0, pakka: 0, attemptedPuzzles: 0, totalAttempts: 0 };
     for (const p of data.puzzles) {
       if (c[p.category] !== undefined) c[p.category]++;
       const st = this.stateOf(data, p).key;
       if (st === "pakka") c.pakka++; else if (st === "seekh") c.seekh++; else c.naye++;
+      const att = this.attemptsOf(data, p);
+      if (att > 0) { c.attemptedPuzzles++; c.totalAttempts += att; }
     }
     return c;
   },
@@ -40328,7 +40338,9 @@ const GaltiyanScreen = {
       '<span class="tag">➜ Behtar Move Tha: ' + c.better_move + "</span></div>" +
       '<div class="chip-row"><span class="tag">Naye: ' + c.naye + "</span>" +
       '<span class="tag">Seekh Rahe: ' + c.seekh + "</span>" +
-      '<span class="tag">✓ Pakka Seekh Liya: ' + c.pakka + "</span></div>";
+      '<span class="tag">✓ Pakka Seekh Liya: ' + c.pakka + "</span></div>" +
+      '<div class="chip-row"><span class="tag gold">🎯 Attempted: ' + c.attemptedPuzzles + "/" + c.total + ' puzzles</span>' +
+      '<span class="tag">Kul Attempts: ' + c.totalAttempts + "</span></div>";
     const filters = [["all", "Saari Galtiyan"], ["missed_mate", "Missed Mate"], ["blunder", "Blunder"], ["better_move", "Behtar Move Tha"]];
     html += '<div class="btn-row">' + filters.map(f =>
       '<button type="button" class="btn' + (this.filter === f[0] ? " primary" : "") + '" data-filter="' + f[0] + '">' + f[1] + "</button>").join("") + "</div>";
@@ -40350,7 +40362,9 @@ const GaltiyanScreen = {
       const st = this.stateOf(data, p);
       const b = document.createElement("button");
       b.type = "button"; b.className = "list-item";
-      b.innerHTML = '<span class="li-title">vs ' + esc(p.opponent) + '</span> <span class="tag gold">' + esc(this.catLabel(p.category)) + '</span> <span class="tag">' + st.label + "</span><br>" +
+      const att = this.attemptsOf(data, p);
+      b.innerHTML = '<span class="li-title">vs ' + esc(p.opponent) + '</span> <span class="tag gold">' + esc(this.catLabel(p.category)) + '</span> <span class="tag">' + st.label + "</span>" +
+        (att ? ' <span class="tag">Attempts: ' + att + "</span>" : "") + "<br>" +
         '<span class="dim small">Move ' + esc(p.moveNo) + " • " + esc(p.date) + " • Result " + esc(p.result) + " • " +
         (p.mateIn ? "Mate in " + p.mateIn + " tha" : (p.lossCp ? "Nuksan ~" + (p.lossCp / 100).toFixed(1) + " pawns" : "")) + "</span>";
       b.addEventListener("click", () => this.openPuzzle(p));
@@ -40416,6 +40430,7 @@ const GaltiyanScreen = {
     const root = $("#screen-galtiyan");
     const data0 = this.loadData();
     const st0 = this.stateOf(data0, pz);
+    const att0 = this.attemptsOf(data0, pz);
     const userColor = pz.userColor === "black" ? "b" : "w";
     root.innerHTML =
       '<button type="button" class="btn back-btn" data-act="back">← Saari Galtiyan</button>' +
@@ -40423,7 +40438,8 @@ const GaltiyanScreen = {
       '<div class="chip-row"><span class="tag gold">' + esc(this.catLabel(pz.category)) + "</span>" +
       '<span class="tag">Move ' + esc(pz.moveNo) + "</span>" +
       '<span class="tag">' + (userColor === "w" ? "Tum White the" : "Tum Black the") + "</span>" +
-      '<span class="tag">' + st0.label + "</span></div>" +
+      '<span class="tag">' + st0.label + '</span>' +
+      '<span class="tag">Attempts: ' + att0 + "</span></div>" +
       '<p class="dim">Ye position tumhari asal game se hai (Result: ' + esc(pz.result) + '). Is baar <b>sabse sahi move</b> dhoondho — wahi jo us pal best thi.</p>' +
       '<div data-role="runner"></div><div data-role="compare"></div>';
     root.querySelector('[data-act="back"]').addEventListener("click", () => { this._timers.forEach(clearTimeout); this._timers = []; this.show(); });
@@ -40450,6 +40466,17 @@ const GaltiyanScreen = {
     const self = this;
     const chess = new Chess(pz.fen);
     let ply = 0, wrong = 0, solved = false, revealed = false, showing = false;
+    let attemptCounted = false, attemptTotal = att0;
+    function recordAttempt() {
+      if (attemptCounted) return;
+      attemptCounted = true;
+      const data = self.loadData();
+      const pr = data.progress[pz.id] || { streak: 0, retired: false };
+      pr.attempts = self.attemptsOf(data, pz) + 1;
+      attemptTotal = pr.attempts;
+      data.progress[pz.id] = pr;
+      self.saveData(data);
+    }
     const fb = $('[data-role="fb"]', mount);
     const jawabBtn = mount.querySelector('[data-act="jawab"]');
     const board = createBoard($('[data-role="board"]', mount), {
@@ -40488,10 +40515,11 @@ const GaltiyanScreen = {
       const fact = pz.mateIn ? "Yahan <b>mate in " + pz.mateIn + "</b> tha!" : (pz.lossCp ? "Nuksan: ~<b>" + (pz.lossCp / 100).toFixed(1) + " pawns</b> ka tha." : "");
       compareEl.innerHTML = '<div class="banner ' + (clean ? "good" : "warn") + '"><b>Tumne asal game me chalaya tha: ' + esc(pz.hisMove) + "</b><br>" +
         "Category: <b>" + esc(self.catLabel(pz.category)) + "</b>" + (fact ? " • " + fact : "") + "<br>" +
-        'Sahi line: <b>' + esc(pz.bestLine) + "</b><br>" + progMsg + "</div>";
+        'Sahi line: <b>' + esc(pz.bestLine) + "</b><br>" + progMsg + "<br>Is puzzle par kul attempts: <b>" + attemptTotal + "</b></div>";
     }
     function userPlay(from, to, promotion) {
       if (solved || showing || ply >= ucis.length) return;
+      recordAttempt();
       const expected = ucis[ply];
       const got = from + to + (promotion || "");
       const expNorm = expected.length === 5 && !promotion ? expected : expected;
@@ -40518,6 +40546,7 @@ const GaltiyanScreen = {
     }
     jawabBtn.addEventListener("click", () => {
       if (solved || showing) return;
+      recordAttempt();
       revealed = true; showing = true;
       board.setMovable(null);
       jawabBtn.hidden = true;
